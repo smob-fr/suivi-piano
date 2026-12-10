@@ -1,10 +1,16 @@
-// Suivi Piano — écran Accueil : à faire · 3 jours · chiffres du mois
+// Suivi Piano — écran Accueil : semaines passées à traiter · semaine en cours · chiffres du mois
 
-import { el, personneNom, fmtEUR, LIEUX, sortBy } from "../util.js";
+const NB_SEMAINES_PASSEES = 4;
+
+// État ouvert / fermé des toggles, conservé tant que l'appli reste ouverte
+// (pour ne pas tout refermer après la validation d'un cours). Clé : "sem:AAAA-MM-JJ" ou "jour:AAAA-MM-JJ".
+const etatPlis = new Map();
+
+import { el, fmtEUR, LIEUX, sortBy } from "../util.js";
 import { screen } from "../ui.js";
 import { seances as seancesDB, eleves as elevesDB } from "../db.js";
 import { libelleEleve, badgeStatut, participantsTexte } from "../model.js";
-import { today, addDays, libelleJour, finHeure } from "../planning.js";
+import { today, addDays, libelleJour, finHeure, lundiDeLaSemaine, parseYmd } from "../planning.js";
 import { navigate, render } from "../router.js";
 import { ouvrirQuickValider } from "../quickValider.js";
 import { ouvrirNouvelleSeance } from "../nouvelleSeancePopin.js";
@@ -16,11 +22,6 @@ export async function accueilScreen() {
   const moisCourant = j.slice(0, 7);
   const debutDeMois = Number(j.slice(8, 10)) <= 7;
 
-  const aSaisir = sortBy(seances.filter((s) => s.statut === "prevue" && s.date < j), (s) => s.date + s.heure);
-  const aReprogrammer = seances.filter(
-    (s) => s.statut === "annulee" && !s.rattrapageIgnore && !seances.some((x) => x.rattrapageDe === s.id)
-  );
-  const nbActions = aSaisir.length + aReprogrammer.length + (debutDeMois ? 1 : 0);
 
   const rafraichir = () => render();
   const ligneSeance = (s) =>
@@ -32,53 +33,84 @@ export async function accueilScreen() {
       ]),
     ]);
 
-  /* ---------- Zone 1 : À faire ---------- */
-  const detail = el("div.todo-detail", { hidden: true });
-  let ouvert = false;
-  const carteAFaire = el("button.todo-card", { onclick: () => toggleDetail() }, [
-    el("span.todo-card__n", String(nbActions)),
-    el("span.todo-card__txt", nbActions === 0 ? "Rien à faire" : [
-      aSaisir.length ? `${aSaisir.length} à saisir` : null,
-      aReprogrammer.length ? `${aReprogrammer.length} à reprogrammer` : null,
-      debutDeMois ? "synthèse du mois" : null,
-    ].filter(Boolean).join(" · ")),
-    el("span.todo-card__chev", nbActions ? "▾" : ""),
-  ]);
-  const zoneTodo = el("section.zone.zone--todo", { class: nbActions ? "" : "zone--todo-vide" }, [carteAFaire, detail]);
-  function toggleDetail() {
-    ouvert = !ouvert;
-    detail.hidden = !ouvert;
-    carteAFaire.querySelector(".todo-card__chev").textContent = nbActions ? (ouvert ? "▴" : "▾") : "";
-    if (ouvert && !detail.childElementCount) {
-      const parts = [];
-      if (aSaisir.length) parts.push(el("h4.bloc-titre", "Séances à saisir"));
-      for (const s of aSaisir) parts.push(el("div.j-line", [el("span.j-mini", libelleJour(s.date, true)), ligneSeance(s)]));
-      if (aReprogrammer.length) parts.push(el("h4.bloc-titre", "Cours annulés à reprogrammer"));
-      for (const s of aReprogrammer) parts.push(el("div.j-line", [el("span.j-mini", libelleJour(s.date, true)), ligneSeance(s)]));
-      if (debutDeMois) {
-        parts.push(el("h4.bloc-titre", "Facturation"));
-        parts.push(el("button.list-item", { onclick: () => navigate("/synthese") }, [
-          el("div.list-item__main", [el("div.list-item__title", "Faire la synthèse du mois dernier")]),
-        ]));
-      }
-      if (!parts.length) parts.push(el("p.jour__vide", "Rien à faire."));
-      detail.replaceChildren(...parts);
-    }
-  }
+  /* ---------- Zone 1 : semaines passées à traiter (4 dernières) ---------- */
+  const lundi = lundiDeLaSemaine(j);
+  const estASaisir = (s) => s.statut === "prevue" && s.date < j;
+  const estAReprogrammer = (s) =>
+    s.statut === "annulee" && !s.rattrapageIgnore && !seances.some((x) => x.rattrapageDe === s.id);
+  const lignesDatees = (list) =>
+    sortBy(list, (s) => s.date + s.heure).map((s) =>
+      el("div.j-line", [el("span.j-mini", libelleJour(s.date, true)), ligneSeance(s)]));
 
-  /* ---------- Zone 2 : Agenda 3 jours ---------- */
-  const jourSeances = (d) => sortBy(seances.filter((s) => s.date === d), (s) => s.heure);
-  const blocJour = (label, d) => {
-    const list = jourSeances(d);
-    return el("section.jour-bloc", { class: d === j ? "jour-bloc--today" : "" }, [
-      el("h4.jour-bloc__titre", [el("span", label), el("span.jour-bloc__date", libelleJour(d, true))]),
-      list.length ? el("div.jour__list", list.map(ligneSeance)) : el("p.jour__vide", "aucune séance"),
-    ]);
-  };
-  const agenda = el("section.zone.zone--agenda", [
-    blocJour("Aujourd'hui", j),
-    blocJour("Demain", addDays(j, 1)),
-    blocJour("Après-demain", addDays(j, 2)),
+  const semaines = [];
+  for (let k = 1; k <= NB_SEMAINES_PASSEES; k++) {
+    const debut = addDays(lundi, -7 * k);
+    const fin = addDays(debut, 6);
+    const dans = seances.filter((s) => s.date >= debut && s.date <= fin);
+    const saisir = dans.filter(estASaisir);
+    const repro = dans.filter(estAReprogrammer);
+    if (!saisir.length && !repro.length) continue;
+    const corps = [];
+    if (saisir.length) corps.push(el("h4.bloc-titre", "À saisir"), ...lignesDatees(saisir));
+    if (repro.length) corps.push(el("h4.bloc-titre", "Annulés à reprogrammer"), ...lignesDatees(repro));
+    semaines.push(toggle({
+      cle: `sem:${debut}`,
+      ouvertParDefaut: k === 1,
+      classe: "pli--semaine",
+      titre: k === 1 ? "Semaine dernière" : `Semaine du ${fmtCourt(debut)}`,
+      sousTitre: `du ${fmtCourt(debut)} au ${fmtCourt(fin)}`,
+      pastilles: [pastilleSaisir(saisir.length), pastilleRepro(repro.length)],
+      corps,
+    }));
+  }
+  const nbPasse = semaines.length
+    ? seances.filter((s) => s.date >= addDays(lundi, -7 * NB_SEMAINES_PASSEES) && s.date < lundi && (estASaisir(s) || estAReprogrammer(s))).length
+    : 0;
+  const zonePassees = el("section.zone.zone--todo.zone--plis", { class: nbPasse ? "" : "zone--todo-vide" }, [
+    el("div.zone__entete", [
+      el("h4.zone__titre", "Semaines passées · à traiter"),
+      el("span.zone__compte", nbPasse ? `${nbPasse} cours` : ""),
+    ]),
+    semaines.length ? el("div.plis", semaines) : el("p.jour__vide", "Rien à traiter sur les 4 dernières semaines."),
+  ]);
+
+  const bandeauSynthese = debutDeMois
+    ? el("button.bandeau-synthese", { onclick: () => navigate("/synthese") }, [
+        el("span", "🧾"),
+        el("span.bandeau-synthese__txt", "Faire la synthèse du mois dernier"),
+        el("span.bandeau-synthese__chev", "›"),
+      ])
+    : null;
+
+  /* ---------- Zone 2 : la semaine en cours, jour par jour ---------- */
+  const dimanche = addDays(lundi, 6);
+  const nbSemaine = seances.filter((s) => s.date >= lundi && s.date <= dimanche).length;
+  const jours = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(lundi, i);
+    const list = sortBy(seances.filter((s) => s.date === d), (s) => s.heure);
+    const saisir = list.filter(estASaisir).length;
+    const repro = list.filter(estAReprogrammer).length;
+    const nom = cap(libelleJourSansMois(d));
+    jours.push(toggle({
+      cle: `jour:${d}`,
+      ouvertParDefaut: d === j,
+      classe: d === j ? "pli--jour pli--today" : d < j ? "pli--jour pli--passe" : "pli--jour",
+      titre: d === j ? `Aujourd'hui · ${libelleJourSansMois(d)}` : nom,
+      pastilles: [
+        pastilleSaisir(saisir),
+        pastilleRepro(repro),
+        el("span.pastille.pastille--n", list.length ? `${list.length} cours` : "aucun cours"),
+      ],
+      corps: list.length ? list.map(ligneSeance) : [el("p.jour__vide", "aucune séance")],
+    }));
+  }
+  const agenda = el("section.zone.zone--agenda.zone--plis", [
+    el("div.zone__entete", [
+      el("h4.zone__titre", `Cette semaine · ${fmtPlage(lundi, dimanche)}`),
+      el("span.zone__compte", `${nbSemaine} cours`),
+    ]),
+    el("div.plis", jours),
   ]);
 
   /* ---------- Zone 3 : Chiffres du mois ---------- */
@@ -96,11 +128,59 @@ export async function accueilScreen() {
 
   const fab = el("button.fab", { title: "Nouvelle séance ponctuelle", onclick: () => ouvrirNouvelleSeance(rafraichir) }, "+");
 
-  return screen(cap(libelleJour(j)), { children: [zoneTodo, agenda, chiffres, fab] });
+  return screen(cap(libelleJour(j)), { children: [bandeauSynthese, zonePassees, agenda, chiffres, fab].filter(Boolean) });
 }
 
 function stat(valeur, label) {
   return el("div.stat", [el("div.stat__val", valeur), el("div.stat__lbl", label)]);
+}
+
+/** Section repliable (toggle) : en-tête cliquable avec pastilles, corps masqué si fermé. */
+function toggle({ cle, ouvertParDefaut, classe, titre, sousTitre, pastilles = [], corps }) {
+  let ouvert = etatPlis.has(cle) ? etatPlis.get(cle) : ouvertParDefaut;
+  const chev = el("span.pli__chev", ouvert ? "▾" : "▸");
+  const body = el("div.pli__corps", corps);
+  body.hidden = !ouvert;
+  const bloc = el("div.pli", { class: `${classe}${ouvert ? " pli--ouvert" : ""}` }, [
+    el("button.pli__tete", {
+      type: "button",
+      "aria-expanded": String(ouvert),
+      onclick: (e) => {
+        ouvert = !ouvert;
+        etatPlis.set(cle, ouvert);
+        body.hidden = !ouvert;
+        chev.textContent = ouvert ? "▾" : "▸";
+        bloc.classList.toggle("pli--ouvert", ouvert);
+        e.currentTarget.setAttribute("aria-expanded", String(ouvert));
+      },
+    }, [
+      chev,
+      el("span.pli__titre", [titre, sousTitre ? el("small", sousTitre) : null].filter(Boolean)),
+      ...pastilles.filter(Boolean),
+    ]),
+    body,
+  ]);
+  return bloc;
+}
+
+function pastilleSaisir(n) {
+  return n ? el("span.pastille.pastille--saisir", `${n} à saisir`) : null;
+}
+function pastilleRepro(n) {
+  return n ? el("span.pastille.pastille--repro", `${n} à reprog.`) : null;
+}
+
+const FMT_COURT = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+const FMT_JOUR_NUM = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric" });
+function fmtCourt(d) {
+  return FMT_COURT.format(parseYmd(d));
+}
+function libelleJourSansMois(d) {
+  return FMT_JOUR_NUM.format(parseYmd(d));
+}
+function fmtPlage(a, b) {
+  const [da, db] = [parseYmd(a), parseYmd(b)];
+  return da.getMonth() === db.getMonth() ? `${da.getDate()} – ${fmtCourt(b)}` : `${fmtCourt(a)} – ${fmtCourt(b)}`;
 }
 
 function cap(s) {

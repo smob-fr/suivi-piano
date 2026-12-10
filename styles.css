@@ -711,3 +711,59 @@ html, body {
 .sap__mois .link { font-weight: 600; }
 .sap__diag { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); }
 .sap__diag summary { cursor: pointer; font-weight: 600; }
+
+/* ---------- Accueil : toggles par semaine / par jour ---------- */
+.zone--plis { padding: 12px; }
+.zone__entete { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.zone__compte { font-size: 0.75rem; color: var(--accent); }
+.plis { display: grid; gap: 6px; }
+.pli { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.pli__tete {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pli__chev { color: var(--accent); width: 14px; flex: none; }
+.pli__titre { flex: 1; font-weight: 600; min-width: 0; }
+.pli__titre small { display: block; font-weight: 400; color: var(--ink-soft); font-size: 0.78rem; }
+.pli__corps { display: grid; gap: 6px; padding: 0 12px 12px; }
+.pli--semaine.pli--ouvert { border-color: var(--accent); }
+.pli--passe .pli__titre { color: var(--ink-soft); }
+.pli--today { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.pli--today .pli__titre { color: var(--accent); }
+.pastille {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 8px;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.pastille--saisir { color: var(--accent); border-color: var(--accent); }
+.pastille--repro { color: var(--danger); border-color: var(--danger); }
+.pastille--n { color: var(--ink-soft); border-color: var(--line); font-weight: 500; }
+.bandeau-synthese {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.bandeau-synthese__txt { flex: 1; text-align: left; font-weight: 600; }
+.bandeau-synthese__chev { color: var(--warn); font-size: 1.2rem; }
