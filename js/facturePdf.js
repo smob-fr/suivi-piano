@@ -30,7 +30,7 @@ function chargerJsPDF() {
  *   emetteur:{nom:string, adresse:string[], siret:string, iban:string, bic:string},
  *   clientNom:string, clientAdresse:string[],
  *   items:{designation:string, quantite:string, prixUnitaire:string, montant:string}[],
- *   total:string, echeance:string, termes:string, filename:string
+ *   total:string, echeance:string, termes:string, mentions:string, filename:string
  * }} d   (montants au format « 35,00 », sans symbole)
  */
 export async function genererFacturePdf(d) {
@@ -57,6 +57,14 @@ const PAGE_H = 841.9;
 
 const NBSP = " ";
 const eur = (s) => `${s}${NBSP}€`;
+const DEFAUT_MENTIONS = "TVA non applicable, art. 293 B du CGI.";
+
+/** Ajoute « EI » au nom s'il n'indique pas déjà le statut d'entrepreneur individuel. */
+function nomAvecEI(nom) {
+  const n = String(nom || "").trim();
+  if (!n) return "";
+  return /(^|\s)(EI|E\.I\.|entrepreneur individuel|entrepreneuse individuelle)(\s|$)/i.test(n) ? n : `${n} EI`;
+}
 
 async function construireDoc(d) {
   const JsPDF = await chargerJsPDF();
@@ -68,9 +76,10 @@ async function construireDoc(d) {
   };
   const txt = (s, x, y, opt) => doc.text(String(s ?? ""), x, y, opt);
   const hline = (x1, x2, y) => { doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.line(x1, y, x2, y); };
+  const nomEmetteur = nomAvecEI(d.emetteur.nom);
 
   /* ---------- En-tête : émetteur (gauche) / client (droite) ---------- */
-  F(11.9, "bold"); txt(d.emetteur.nom || "[Renseigne l'émetteur dans Paramètres]", L, 57);
+  F(11.9, "bold"); txt(nomEmetteur || "[Renseigne l'émetteur dans Paramètres]", L, 57);
   F(10, "normal", SOFT);
   let y = 80.2;
   for (const l of d.emetteur.adresse) { txt(l, L, y); y += 16.6; }
@@ -157,14 +166,24 @@ async function construireDoc(d) {
   const lignesTermes = doc.splitTextToSize(d.termes || "", R - L);
   txt(lignesTermes, L, ty + 12);
 
+  /* ---------- Mentions légales ---------- */
+  const mentions = (d.mentions ?? DEFAUT_MENTIONS).trim();
+  if (mentions) {
+    let my = ty + 12 + lignesTermes.length * 10 + 14;
+    const lignesMentions = doc.splitTextToSize(mentions, R - L);
+    if (my + lignesMentions.length * 10 > 745) { doc.addPage(); my = 60; }
+    F(8, "bold", MUTED); txt("Mentions légales", L, my);
+    F(8, "normal", MUTED); txt(lignesMentions, L, my + 12);
+  }
+
   /* ---------- Pied de page (sur chaque page) ---------- */
   const nb = doc.getNumberOfPages();
   for (let p = 1; p <= nb; p += 1) {
     doc.setPage(p);
     hline(L, R, 755);
     F(8, "bold", MUTED);
-    txt(d.emetteur.nom || "", L, 780);
-    txt("Mode de paiement", 160.8, 780);
+    txt(nomEmetteur, L, 780);
+    txt(d.emetteur.iban ? "Mode de paiement : virement bancaire" : "Mode de paiement", 160.8, 780);
     F(8, "normal", MUTED);
     if (d.emetteur.siret) txt(`SIRET : ${d.emetteur.siret}`, L, 792);
     if (d.emetteur.iban) txt(`IBAN : ${d.emetteur.iban}`, 160.8, 792);

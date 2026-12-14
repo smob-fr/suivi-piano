@@ -23,6 +23,7 @@ export async function parametresScreen() {
   const emetteur = await getParam("emetteur", {});
   if (emetteur.siret == null) emetteur.siret = emetteur.siren || "";
   if (emetteur.termes == null) emetteur.termes = "Cette facture concerne uniquement de la prestation de service.";
+  if (emetteur.mentions == null) emetteur.mentions = "TVA non applicable, art. 293 B du CGI.";
   if (emetteur.echeance == null) emetteur.echeance = "À réception.";
   const emailFactures = await getParam("emailFactures", "");
   const state = { heure: heureRappel };
@@ -218,6 +219,8 @@ export async function parametresScreen() {
       fieldText("BIC", emetteur.bic, (v) => { emetteur.bic = v; sauverEmetteur(); }),
       fieldText("Échéance de paiement", emetteur.echeance, (v) => { emetteur.echeance = v; sauverEmetteur(); }),
       fieldTextarea("Termes et conditions", emetteur.termes, (v) => { emetteur.termes = v; sauverEmetteur(); }, { rows: 2 }),
+      fieldTextarea("Mentions légales", emetteur.mentions, (v) => { emetteur.mentions = v; sauverEmetteur(); }, { rows: 2 }),
+      el("p.field__hint", "« EI » est ajouté automatiquement après ton nom s'il n'y figure pas déjà."),
       fieldText("Email destinataire des factures", emailFactures, (v) => setParam("emailFactures", v.trim()), { type: "email" }),
       el("p.field__hint", "Utilisé par « Envoyer les factures par mail » (Synthèse). Sur Android, ouvre le partage : choisis ton appli mail, les PDF sont joints, tu confirmes le destinataire et tu envoies."),
     ]),
