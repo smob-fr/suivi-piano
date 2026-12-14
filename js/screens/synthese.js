@@ -252,6 +252,7 @@ export async function syntheseScreen() {
       total: euro(g.total),
       echeance: emetteur.echeance || "À réception.",
       termes: emetteur.termes ?? "Cette facture concerne uniquement de la prestation de service.",
+      mentions: emetteur.mentions ?? "TVA non applicable, art. 293 B du CGI.",
       filename: `Facture - ${(g.foyer.nom || "client").replace(/[\\/:*?"<>|]/g, "")} - ${moisLisible(state.mois)}.pdf`,
     };
   }
